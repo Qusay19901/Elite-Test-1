@@ -1,0 +1,197 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Elite Cinematic Editor</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;background:#101722;color:#f4f7fb;
+font-family:Arial,sans-serif;padding:20px
+}
+h1{color:#fff;font-size:24px}
+p{color:#aab8c9}
+.panel{
+background:#1b2838;padding:16px;
+border-radius:14px;margin:15px 0
+}
+input,textarea,button{
+width:100%;padding:13px;margin-top:10px;
+border-radius:9px;border:1px solid #40516a;
+background:#111c2a;color:white;font-size:15px
+}
+textarea{height:110px;resize:vertical}
+button{
+background:#0b4c96;border:0;
+font-weight:bold;cursor:pointer
+}
+button:disabled{opacity:.5}
+canvas{
+width:100%;max-height:480px;
+object-fit:contain;background:#080c12;
+border-radius:12px;margin-top:12px
+}
+.status{color:#fd9b77;font-size:13px}
+</style>
+</head>
+<body>
+
+<h1>ELITE CINEMATIC EDITOR</h1>
+<p>AI Motion Prompt Driven Editing</p>
+
+<div class="panel">
+<h3>01. Upload Scene</h3>
+<input type="file" id="imageInput" accept="image/*">
+<p id="fileStatus" class="status">No image selected</p>
+</div>
+
+<div class="panel">
+<h3>02. Motion Prompt</h3>
+<textarea id="prompt" placeholder="Paste your Claude Motion Prompt here..."></textarea>
+</div>
+
+<div class="panel">
+<h3>03. Scene Preview</h3>
+<canvas id="screen" width="540" height="960"></canvas>
+<button id="previewBtn">Preview Animation</button>
+<button id="exportBtn">Export Video (WebM)</button>
+<p id="status" class="status">Waiting for your image...</p>
+</div>
+
+<script>
+const canvas=document.getElementById("screen");
+const ctx=canvas.getContext("2d");
+const input=document.getElementById("imageInput");
+const prompt=document.getElementById("prompt");
+const status=document.getElementById("status");
+
+let img=null;
+let animationId=null;
+let startTime=0;
+const duration=6000;
+
+input.onchange=()=>{
+ const file=input.files[0];
+ if(!file)return;
+ const url=URL.createObjectURL(file);
+ img=new Image();
+ img.onload=()=>{
+  draw(0);
+  document.getElementById("fileStatus").textContent=
+  "Image loaded successfully";
+  status.textContent="Ready to preview";
+ };
+ img.src=url;
+};
+
+function draw(progress){
+ if(!img)return;
+
+ const w=canvas.width;
+ const h=canvas.height;
+
+ ctx.clearRect(0,0,w,h);
+
+ const scale=Math.max(w/img.width,h/img.height);
+ const zoom=1+progress*0.12;
+
+ const motion=prompt.value.toLowerCase();
+ let pan=0;
+
+ if(motion.includes("pan left"))pan=-progress*35;
+ if(motion.includes("pan right"))pan=progress*35;
+
+ const dw=img.width*scale*zoom;
+ const dh=img.height*scale*zoom;
+
+ const x=(w-dw)/2+pan;
+ const y=(h-dh)/2;
+
+ ctx.drawImage(img,x,y,dw,dh);
+}
+
+function animate(timestamp){
+ if(!startTime)startTime=timestamp;
+
+ const elapsed=timestamp-startTime;
+ const progress=Math.min(elapsed/duration,1);
+
+ draw(progress);
+
+ if(progress<1){
+  animationId=requestAnimationFrame(animate);
+ }else{
+  animationId=null;
+  startTime=0;
+  status.textContent="Preview completed";
+ }
+}
+
+document.getElementById("previewBtn").onclick=()=>{
+ if(!img){
+  alert("Please upload an image first");
+  return;
+ }
+ cancelAnimationFrame(animationId);
+ startTime=0;
+ status.textContent="Playing preview...";
+ animationId=requestAnimationFrame(animate);
+};
+
+document.getElementById("exportBtn").onclick=async()=>{
+ if(!img){
+  alert("Please upload an image first");
+  return;
+ }
+
+ if(!window.MediaRecorder){
+  alert("Video recording is not supported by this browser");
+  return;
+ }
+
+ const stream=canvas.captureStream(30);
+ const mime=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+  ?"video/webm;codecs=vp9":"video/webm";
+
+ const recorder=new MediaRecorder(stream,{mimeType:mime});
+ const chunks=[];
+
+ recorder.ondataavailable=e=>{
+  if(e.data.size>0)chunks.push(e.data);
+ };
+
+ recorder.onstop=()=>{
+  const blob=new Blob(chunks,{type:"video/webm"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="elite-scene-01.webm";
+  a.click();
+  status.textContent="Video exported successfully";
+ };
+
+ status.textContent="Rendering video...";
+ recorder.start();
+
+ const start=performance.now();
+
+ function renderFrame(now){
+  const progress=Math.min((now-start)/duration,1);
+  draw(progress);
+
+  if(progress<1){
+   requestAnimationFrame(renderFrame);
+  }else{
+   recorder.stop();
+  }
+ }
+
+ requestAnimationFrame(renderFrame);
+};
+</script>
+
+</body>
+  </html>
+  
